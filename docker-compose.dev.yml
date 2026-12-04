@@ -1,0 +1,11 @@
+# Development override: publishes service ports to your machine and loads demo data.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  db:
+    ports:
+      - "5433:5432"          # psql -h localhost -p 5433 -U postgres musicmood
+    environment:
+      LOAD_DEMO_DATA: "true"
+  api-mock:
+    ports:
+      - "4010:4010"          # curl http://localhost:4010/health

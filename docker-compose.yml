@@ -1,0 +1,100 @@
+# Mood Swing: local deployment.   cp .env.example .env && docker compose up --build
+#
+#   frontend  (nginx)  --> api-mock (Prism)        network "app"  (frontend <-> API)
+#   db        (PostgreSQL)  ready for the future backend; network "data" is INTERNAL (no outside access)
+#
+# The real backend does not exist yet: api-mock serves example responses from api/openapi.yaml.
+# When the backend appears it replaces api-mock and joins both networks ("app" and "data").
+name: mood-swing
+
+x-logging: &default-logging          # rotate container logs, stdout/stderr only
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    build:
+      context: ./database
+    image: mood-swing/db:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-musicmood}
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:?set BACKEND_DB_PASSWORD in .env}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:?set REPORTING_DB_PASSWORD in .env}
+      LOAD_DEMO_DATA: ${LOAD_DEMO_DATA:-false}
+    volumes:
+      - pgdata:/var/lib/postgresql/data          # persistent database files
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s                          # TCP check: true only after init scripts finished
+    stop_grace_period: 30s                       # let PostgreSQL finish a clean shutdown
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    logging: *default-logging
+
+  api-mock:
+    build:
+      context: ./api
+    image: mood-swing/api-mock:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    init: true                                   # tiny init process: forwards signals, reaps children
+    environment:
+      PORT: "4010"
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4010/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: .                                 # repository root: the app needs design/tokens
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_MOCK: ${VITE_API_MOCK:-true}
+        VITE_API_BASE: ${VITE_API_BASE:-/api/v1}
+    image: mood-swing/frontend:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://api-mock:4010}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      api-mock:
+        condition: service_healthy               # start the proxy target first
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+    logging: *default-logging
+
+networks:
+  app:                                           # frontend <-> API
+    driver: bridge
+  data:                                          # database only; internal = no route to the outside
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:

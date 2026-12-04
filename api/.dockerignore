@@ -1,0 +1,8 @@
+node_modules
+docs
+package.json
+package-lock.json
+redocly.yaml
+.dockerignore
+Dockerfile
+*.md

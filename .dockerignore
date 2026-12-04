@@ -1,0 +1,23 @@
+# Build context of the frontend image is the repository root (it needs design/tokens).
+# Keep everything the image does not need out of the context.
+**/node_modules
+**/dist
+**/coverage
+**/playwright-report
+**/test-results
+**/.DS_Store
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.md
+docs
+scripts
+database
+api
+frontend/e2e
+frontend/docs
+frontend/Dockerfile*
+frontend/.env*
+!frontend/.env.example

@@ -1,0 +1,24 @@
+# Test override: starts the database with demo data and runs 006_tests.sql (29 checks).
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml run --rm db-tests
+# Expect 29 lines "NOTICE:  PASS" and exit code 0.
+services:
+  db:
+    environment:
+      LOAD_DEMO_DATA: "true"
+  db-tests:
+    build:
+      context: ./database
+    image: mood-swing/db:${IMAGE_TAG:-1.0.0}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    entrypoint: ["psql"]
+    command: ["-v", "ON_ERROR_STOP=1", "-f", "/opt/musicmood/migrations/006_tests.sql"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-musicmood}
+    healthcheck:
+      disable: true

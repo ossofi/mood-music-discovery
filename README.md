@@ -12,8 +12,9 @@ Author: Sofya Asinskaya
 | 2. API documentation | [`api/`](api/) | OpenAPI 3 contract, published docs, error catalogue, quiz-to-playlist tutorial, mock server | [see below](#stage-2-api-documentation) |
 | 3. Front-End SPA | [`frontend/`](frontend/) | React + TypeScript single-page app, tests, architecture and user-flow docs | [see below](#stage-3-front-end) |
 | 3. Adaptive UI | [`design/`](design/) | Design tokens (single source of truth), mockups for phone, tablet and desktop, Figma link | [see below](#adaptive-ui-mockups) |
+| 4. Containerization | [`docker-compose.yml`](docker-compose.yml) and a `Dockerfile` in `frontend/`, `api/`, `database/` | Three containers (SPA on nginx, API mock, PostgreSQL), healthchecks, limits, isolated networks | [`docs/containerization.md`](docs/containerization.md) |
 
-Each stage is tagged in Git: `stage-1-database`, `stage-2-api`, `stage-3-frontend`.
+Each stage is tagged in Git: `stage-1-database`, `stage-2-api`, `stage-3-frontend`, `stage-4-containers`.
 
 ## Stage 2: API documentation
 
@@ -65,6 +66,15 @@ Adaptive behaviour in the code:
 - Three layouts: bottom tab bar under 768 px, top bar from 768 px, sidebar from 1100 px. Main navigation is available on all of them.
 - Relative units and a responsive grid, touch targets of at least 44 px, contrast of at least 4.5:1.
 - Automated check for overflow, overlaps and small targets: `frontend/scripts/responsive-audit.cjs` and `frontend/e2e/responsive.spec.ts`.
+
+## Stage 4: Containerization
+
+```bash
+cp .env.example .env            # set the three passwords in .env
+docker compose up --build       # app on http://localhost:8080
+```
+
+Images, containers, variables, architecture diagram, requirement table and metrics: [`docs/containerization.md`](docs/containerization.md).
 
 ## Secrets
 
