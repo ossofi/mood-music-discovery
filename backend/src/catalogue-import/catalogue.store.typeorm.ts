@@ -5,6 +5,7 @@ import { TrackToSave } from './types';
 const FACT_TYPE = 'history';
 const TAG_SOURCE = 'MusicBrainz';
 const FACT_SOURCE = 'Wikipedia';
+const LYRICS_SOURCE = 'Genius';
 
 /** Writes imported data with plain SQL (upserts). Everything for one track is one transaction. */
 export class TypeOrmCatalogueStore extends CatalogueStore {
@@ -19,6 +20,7 @@ export class TypeOrmCatalogueStore extends CatalogueStore {
       const { trackId, created } = await this.upsertTrack(tx, artistId, input);
       await this.replaceTags(tx, trackId, input);
       await this.addFact(tx, artistId, input);
+      await this.addLyricsLink(tx, trackId, input);
       return { trackId, created };
     });
   }
@@ -92,6 +94,21 @@ export class TypeOrmCatalogueStore extends CatalogueStore {
        SELECT $1, t.tag_id, (SELECT source_id FROM data_source WHERE name = $2), x.weight
          FROM unnest($3::text[], $4::numeric[]) AS x(code, weight) JOIN mood_tag t ON t.code = x.code`,
       [trackId, TAG_SOURCE, input.tags.map((t) => t.tag), input.tags.map((t) => t.weight)],
+    );
+  }
+
+  /** Link to a licensed lyrics provider (search page). Full lyrics are never stored. */
+  private async addLyricsLink(
+    tx: EntityManager,
+    trackId: number,
+    input: TrackToSave,
+  ): Promise<void> {
+    const query = encodeURIComponent(`${input.artist.name} ${input.track.title}`);
+    await tx.query(
+      `INSERT INTO lyric_access(track_id, source_id, url)
+       SELECT $1, s.source_id, $2 FROM data_source s WHERE s.name = $3
+       ON CONFLICT (track_id) DO NOTHING`,
+      [trackId, `https://genius.com/search?q=${query}`, LYRICS_SOURCE],
     );
   }
 

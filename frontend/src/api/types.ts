@@ -179,7 +179,17 @@ export interface TrackDetail {
   facts: Fact[];
   relatedGenres: RelatedGenre[];
   embeds: Embed[];
-  lyrics: { url: string; excerpt?: string | null } | null;
+  lyrics: { url: string; source: string; excerpt?: string | null } | null;
+}
+
+export interface ArtistDetail {
+  artistId: number;
+  name: string;
+  originCountry?: string | null;
+  formedYear?: number | null;
+  genres: string[];
+  facts: Fact[];
+  tracks: { trackId: number; title: string; releaseYear?: number | null }[];
 }
 
 export interface ListeningEventRequest {

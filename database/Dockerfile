@@ -11,7 +11,7 @@ LABEL org.opencontainers.image.title="mood-swing-db" \
       org.opencontainers.image.version="1.0.0"
 
 # Migrations change rarely; the init script is the last, smallest layer.
-COPY --chown=postgres:postgres 00[1-9]_*.sql /opt/musicmood/migrations/
+COPY --chown=postgres:postgres 0[0-9][0-9]_*.sql /opt/musicmood/migrations/
 COPY --chown=postgres:postgres docker/10-migrate.sh /docker-entrypoint-initdb.d/10-migrate.sh
 
 ENV POSTGRES_DB=musicmood \

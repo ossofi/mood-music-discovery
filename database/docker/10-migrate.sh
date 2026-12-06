@@ -22,3 +22,4 @@ if [ "${LOAD_DEMO_DATA:-false}" = "true" ]; then
   echo "LOAD_DEMO_DATA=true: loading demo data (development only)"
   run -f "$DIR/005_test_data.sql"
 fi
+run -f "$DIR/010_lyrics_links.sql"

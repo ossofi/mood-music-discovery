@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useRecordListening, useTrack } from '@/api/queries';
 import { statusOf } from '@/api/errors';
@@ -30,7 +30,7 @@ export function TrackPage() {
     <article className="stack">
       <h1>{t.title}</h1>
       <p className="muted">
-        {t.artist.name}
+        <Link to={`/artists/${t.artist.artistId}`}>{t.artist.name}</Link>
         {t.releaseYear ? ` · ${t.releaseYear}` : ''}
       </p>
       <div className="row">
@@ -85,11 +85,21 @@ export function TrackPage() {
         </section>
       )}
       {t.lyrics && (
-        <p>
-          <a href={t.lyrics.url} target="_blank" rel="noreferrer noopener">
-            Lyrics (external site)
-          </a>
-        </p>
+        <section className="stack" aria-label="Lyrics">
+          <h2>Lyrics</h2>
+          {t.lyrics.excerpt && (
+            <figure className="card excerpt">
+              <blockquote>{t.lyrics.excerpt}</blockquote>
+              <figcaption className="muted">Short excerpt of a public-domain text</figcaption>
+            </figure>
+          )}
+          <p>
+            <a className="link-tap" href={t.lyrics.url} target="_blank" rel="noreferrer noopener">
+              {t.lyrics.excerpt ? 'Read more' : 'Read the lyrics'} on {t.lyrics.source} (external
+              site)
+            </a>
+          </p>
+        </section>
       )}
     </article>
   );

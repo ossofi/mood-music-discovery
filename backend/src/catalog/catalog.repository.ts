@@ -24,7 +24,7 @@ export interface TrackRecord {
   tags: string[];
   facts: FactRecord[];
   relatedGenres: RelatedGenreRecord[];
-  lyrics: { url: string; excerpt: string | null } | null;
+  lyrics: { url: string; excerpt: string | null; source: string } | null;
 }
 
 export interface ArtistRecord {

@@ -32,7 +32,7 @@ WORKDIR /app
 COPY --from=prod-deps --chown=node:node /src/node_modules ./node_modules
 COPY --from=build     --chown=node:node /src/dist ./dist
 COPY --chown=node:node backend/package.json ./package.json
-COPY --chown=node:node database/00[1-9]_*.sql ./migrations/
+COPY --chown=node:node database/0[0-9][0-9]_*.sql ./migrations/
 # 006_tests.sql is a psql script (not a migration) and is skipped by the migration runner
 
 USER node

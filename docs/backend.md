@@ -230,6 +230,7 @@ Properties: repeatable (upserts, no duplicates), a failing track is logged and s
 
 **Run (locally, Docker):**
 
+0. **Lyrics (migration 010).** Full lyrics are never stored. Every track gets a link to a licensed provider (Genius search page, added by the importer and by migration 010 for existing tracks). A short excerpt (at most 200 characters, enforced by a CHECK constraint) is stored only for texts in the public domain, together with its source; the curated example is the traditional song "Wayfaring Stranger" (Johnny Cash). Existing database: `docker compose exec -T db psql -U postgres -d musicmood < database/010_lyrics_links.sql`, then run the player backfill (below) so the track gets its Deezer player.
 1. A database created before migrations 008 and 009 needs them once (they can be run repeatedly): `docker compose exec -T db psql -U postgres -d musicmood < database/008_wikipedia_source.sql` and the same for `database/009_more_rock_genres.sql` (a fresh `docker compose down -v && up` does it automatically). Migration 009 adds the genres punk, post-punk, new wave, goth, grunge, alternative and psychedelic as children of rock.
 2. Rehearsal without writing: `docker compose run --rm -e IMPORT_DRY_RUN=true -e IMPORT_TRACKS_PER_GENRE=3 backend node dist/catalogue-import/import-cli.js`
 3. Real run (about 15 tracks per tag, up to 285 tracks; 1-2 hours because MusicBrainz allows 1 request per second and each track needs 2-3 requests): `docker compose run --rm backend node dist/catalogue-import/import-cli.js`
@@ -241,4 +242,5 @@ Properties: repeatable (upserts, no duplicates), a failing track is logged and s
 | `IMPORT_TRACKS_PER_GENRE` | `15` | tracks taken per genre tag, 1-100 |
 | `IMPORT_GENRES` | all 19 tags | comma-separated subset, e.g. `punk,post-punk,gothic rock` |
 | `IMPORT_DRY_RUN` | `false` | read and map, write nothing |
+| `IMPORT_PLAYERS_ONLY` | `false` | do not import tracks, only look up Deezer players for tracks that have none (about a minute) |
 | `IMPORT_CONTACT` | repository URL | put your e-mail here: it goes into the User-Agent so MusicBrainz can reach you |

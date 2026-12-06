@@ -14,6 +14,7 @@ const FILES = [
   '007_playlist_requested_limit.sql',
   '008_wikipedia_source.sql',
   '009_more_rock_genres.sql',
+  '010_lyrics_links.sql',
   'README.md',
   'docker',
 ];
@@ -27,6 +28,7 @@ describe('selectMigrations', () => {
       '007',
       '008',
       '009',
+      '010',
     ]);
   });
   it('includes demo data on request, in order', () => {
@@ -38,6 +40,7 @@ describe('selectMigrations', () => {
       '007',
       '008',
       '009',
+      '010',
     ]);
   });
 });
@@ -67,8 +70,9 @@ describe('migrate', () => {
       '007_playlist_requested_limit.sql',
       '008_wikipedia_source.sql',
       '009_more_rock_genres.sql',
+      '010_lyrics_links.sql',
     ]);
-    expect(r.executed).toHaveLength(6);
+    expect(r.executed).toHaveLength(7);
   });
 
   it('applies only what is missing and recognises the 005-test version', async () => {
@@ -78,6 +82,7 @@ describe('migrate', () => {
       '007_playlist_requested_limit.sql',
       '008_wikipedia_source.sql',
       '009_more_rock_genres.sql',
+      '010_lyrics_links.sql',
     ]);
     expect(report.skipped).toEqual([
       '001_schema.sql',
@@ -88,7 +93,7 @@ describe('migrate', () => {
   });
 
   it('does nothing when up to date', async () => {
-    const r = runner(['001', '002', '004', '007', '008', '009']);
+    const r = runner(['001', '002', '004', '007', '008', '009', '010']);
     expect((await migrate(r, await dir(), false)).applied).toEqual([]);
   });
 });

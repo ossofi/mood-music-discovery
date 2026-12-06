@@ -341,6 +341,18 @@ export const TRACKS: SeedTrack[] = [
     ],
   },
   {
+    trackId: 19,
+    title: 'Wayfaring Stranger',
+    artistId: 19,
+    artist: 'Johnny Cash',
+    year: 2000,
+    genres: ['Country'],
+    tags: [
+      ['melancholic', 0.9],
+      ['nostalgic', 0.8],
+    ],
+  },
+  {
     trackId: 18,
     title: 'Time',
     artistId: 12,
@@ -430,7 +442,11 @@ export const RELATED_GENRES: Record<
 };
 
 /** Tracks with a lyrics link (no lyrics text is stored). */
-export const LYRICS_TRACKS = new Set([5, 12]);
+/** Public-domain excerpt (traditional song, 19th century) used by the mock API. */
+export const PD_EXCERPT =
+  "I am a poor wayfaring stranger,\nWhile traveling through this world of woe;\nYet there's no sickness, toil, nor danger\nIn that bright land to which I go.";
+
+export const LYRICS_TRACKS = new Set([5, 12, 19]);
 
 /** Tracks Alice has already heard (drives the familiar/discovery balance and her feed). */
 export const ALICE_HEARD = [3, 12, 9, 17, 13, 1, 6, 5];

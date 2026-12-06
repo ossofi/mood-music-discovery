@@ -74,8 +74,10 @@ export class TypeOrmCatalogRepository extends CatalogRepository {
         [trackId, artistId],
       ),
       this.relatedGenresOf(artistId),
-      this.dataSource.query<{ url: string; excerpt: string | null }[]>(
-        'SELECT url, excerpt FROM lyric_access WHERE track_id = $1',
+      this.dataSource.query<{ url: string; excerpt: string | null; source: string }[]>(
+        `SELECT la.url, la.excerpt, ds.name AS source
+           FROM lyric_access la JOIN data_source ds ON ds.source_id = la.source_id
+          WHERE la.track_id = $1`,
         [trackId],
       ),
     ]);

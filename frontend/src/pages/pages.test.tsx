@@ -78,3 +78,49 @@ describe('not found', () => {
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
   });
 });
+
+describe('artist page and lyrics', () => {
+  function signedIn() {
+    useAuthStore.getState().setSession('mock-token-1', {
+      userId: 1,
+      email: 'alice@example.com',
+      displayName: 'Alice',
+      historyConsent: true,
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+  }
+
+  it('opens the artist page from a track and shows facts with sources', async () => {
+    signedIn();
+    const user = userEvent.setup();
+    renderApp('/tracks/1');
+    await user.click(await screen.findByRole('link', { name: 'Muddy Waters' }));
+    expect(await screen.findByRole('heading', { name: 'Muddy Waters' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tracks' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'About the artist' })).toBeInTheDocument();
+  });
+
+  it('shows a public-domain excerpt with its source and a link to the provider', async () => {
+    signedIn();
+    renderApp('/tracks/19');
+    expect(await screen.findByText(/poor wayfaring stranger/)).toBeInTheDocument();
+    expect(screen.getByText(/Short excerpt of a public-domain text/)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Read more on Public domain text/ });
+    expect(link).toHaveAttribute('href', expect.stringMatching(/^https:\/\//));
+  });
+
+  it('shows only a provider link when no excerpt may be quoted', async () => {
+    signedIn();
+    renderApp('/tracks/12');
+    expect(
+      await screen.findByRole('link', { name: /Read the lyrics on Genius/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('blockquote')).not.toBeInTheDocument();
+  });
+
+  it('shows a friendly message for an unknown artist', async () => {
+    signedIn();
+    renderApp('/artists/9999');
+    expect(await screen.findByText('Artist not found')).toBeInTheDocument();
+  });
+});

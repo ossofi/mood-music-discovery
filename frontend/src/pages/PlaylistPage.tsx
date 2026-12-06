@@ -77,7 +77,7 @@ export function PlaylistPage() {
                   <Link to={`/tracks/${t.trackId}`}>{t.title}</Link>
                 </h3>
                 <p className="muted" style={{ margin: 0 }}>
-                  {t.artist.name}
+                  <Link to={`/artists/${t.artist.artistId}`}>{t.artist.name}</Link>
                   {t.releaseYear ? ` · ${t.releaseYear}` : ''}
                 </p>
                 <div className="row">

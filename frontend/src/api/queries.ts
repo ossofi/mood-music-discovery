@@ -15,6 +15,7 @@ import type {
   QuizSession,
   Rating,
   RegisterRequest,
+  ArtistDetail,
   TrackDetail,
   UpdateUserRequest,
   User,
@@ -26,6 +27,7 @@ export const keys = {
   playlists: ['playlists'] as const,
   playlist: (id: number) => ['playlist', id] as const,
   track: (id: number) => ['track', id] as const,
+  artist: (id: number) => ['artist', id] as const,
   feed: ['feed'] as const,
 };
 
@@ -164,6 +166,14 @@ export function useTrack(id: number) {
   return useQuery({
     queryKey: keys.track(id),
     queryFn: () => request<TrackDetail>(`/tracks/${id}`),
+    enabled: Number.isInteger(id) && id > 0,
+  });
+}
+
+export function useArtist(id: number) {
+  return useQuery({
+    queryKey: keys.artist(id),
+    queryFn: () => request<ArtistDetail>(`/artists/${id}`),
     enabled: Number.isInteger(id) && id > 0,
   });
 }

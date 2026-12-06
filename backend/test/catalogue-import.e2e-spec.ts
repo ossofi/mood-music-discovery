@@ -110,6 +110,14 @@ describe('catalogue importer on PostgreSQL', () => {
       [BAND],
     );
     expect(facts).toHaveLength(1);
+    const lyrics = await ds.query(
+      `SELECT l.url, s.name FROM lyric_access l JOIN data_source s USING (source_id)
+         JOIN track t USING (track_id) JOIN artist a USING (artist_id) WHERE a.name = $1`,
+      [BAND],
+    );
+    expect(lyrics).toHaveLength(1);
+    expect(lyrics[0].name).toBe('Genius');
+    expect(lyrics[0].url).toMatch(/^https:\/\/genius\.com\/search\?q=/);
   });
 
   it('running it again changes nothing (no duplicates)', async () => {

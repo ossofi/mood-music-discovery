@@ -719,3 +719,12 @@ select.input {
   background-size: 6px 6px;
   background-repeat: no-repeat;
 }
+
+.excerpt {
+  margin: 0;
+}
+.excerpt blockquote {
+  margin: 0;
+  white-space: pre-line;
+  font-style: italic;
+}

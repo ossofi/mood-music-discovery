@@ -6,6 +6,7 @@ import { AppShell } from '@/components/AppShell';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { LoginPage, RegisterPage } from '@/pages/AuthPages';
+import { ArtistPage } from '@/pages/ArtistPage';
 import { FeedPage } from '@/pages/FeedPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaylistPage } from '@/pages/PlaylistPage';
@@ -26,6 +27,7 @@ export function AppRoutes() {
           <Route path="playlists" element={<PlaylistsPage />} />
           <Route path="playlists/:playlistId" element={<PlaylistPage />} />
           <Route path="tracks/:trackId" element={<TrackPage />} />
+          <Route path="artists/:artistId" element={<ArtistPage />} />
           <Route path="feed" element={<FeedPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>

@@ -800,10 +800,11 @@ components:
         lyrics:
           type: [object, 'null']
           description: Link to a licensed lyrics provider and an optional short excerpt (at most 200 characters). `null` if unavailable.
-          required: [url]
+          required: [url, source]
           properties:
             url: { type: string, format: uri }
-            excerpt: { type: [string, 'null'], maxLength: 200 }
+            source: { type: string, description: Name of the provider or of the public-domain source. }
+            excerpt: { type: [string, 'null'], maxLength: 200, description: Present only for texts that may be quoted (public domain). }
     ArtistDetail:
       type: object
       required: [artistId, name, genres, facts, tracks]

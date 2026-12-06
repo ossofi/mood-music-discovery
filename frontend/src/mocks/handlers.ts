@@ -11,7 +11,15 @@ import type {
   TrackDetail,
   User,
 } from '@/api/types';
-import { FACTS, LYRICS_TRACKS, QUESTIONS, RELATED_GENRES, TAG_LABELS, TRACKS } from './data';
+import {
+  FACTS,
+  LYRICS_TRACKS,
+  PD_EXCERPT,
+  QUESTIONS,
+  RELATED_GENRES,
+  TAG_LABELS,
+  TRACKS,
+} from './data';
 import { db, heardBy, rank } from './db';
 
 /** Artificial latency so loading skeletons are visible; zero in tests. */
@@ -373,7 +381,11 @@ export const handlers = [
       ),
       embeds: [{ provider: 'spotify', id: `mock-spotify-${track.trackId}` }],
       lyrics: LYRICS_TRACKS.has(track.trackId)
-        ? { url: `https://lyrics.example.org/track/${track.trackId}`, excerpt: null }
+        ? {
+            url: `https://genius.com/search?q=${encodeURIComponent(`${track.artist} ${track.title}`)}`,
+            source: track.trackId === 19 ? 'Public domain text' : 'Genius',
+            excerpt: track.trackId === 19 ? PD_EXCERPT : null,
+          }
         : null,
     };
     return HttpResponse.json(detail);
