@@ -2,7 +2,7 @@
 
 React + TypeScript single-page app for **Mood-Based Music Discovery**: sign in, take a four-question mood quiz, get a ranked playlist, rate it, read facts about the music, and keep an optional listening history.
 
-The app is built against the API contract in [`../api/openapi.yaml`](../api/openapi.yaml). **There is no real backend yet**, so by default it runs against an in-browser mock server (MSW) that follows the same contract and mirrors the seed data and ranking rule of the database in `../database`.
+The app is built against the API contract in [`../api/openapi.yaml`](../api/openapi.yaml). The real back-end is in [`../backend`](../backend/) (stage 5); for development without it the app can run against an in-browser mock server (MSW) that follows the same contract and mirrors the seed data and ranking rule of the database in `../database`.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ docs/         architecture, user flows, tech stack
 
 ## Known limits
 
-- The mock API stands in for the backend. Ranking weights, quiz weights and facts are draft data.
+- The mock API is for development without the backend (`npm run dev:mock`); real-API end-to-end run: `E2E_REAL_API=1 E2E_PASSWORD='TestPass123!' API_PROXY_TARGET=http://localhost:3000 npm run e2e`. Ranking weights, quiz weights and facts are draft data.
 - The music player is a placeholder; real embeds need a catalogue/streaming integration.
 - Fonts load from Google Fonts; without a connection the fallbacks in `themes.css` are used.
 - The production bundle also contains the mock chunk (loaded only when `VITE_API_MOCK=true`).

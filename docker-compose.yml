@@ -1,10 +1,10 @@
 # Mood Swing: local deployment.   cp .env.example .env && docker compose up --build
 #
-#   frontend  (nginx)  --> api-mock (Prism)        network "app"  (frontend <-> API)
-#   db        (PostgreSQL)  ready for the future backend; network "data" is INTERNAL (no outside access)
+#   frontend (nginx) --> backend (NestJS) --> db (PostgreSQL)
+#   network "app":  frontend <-> backend          network "data" (INTERNAL, no route outside): backend <-> db
 #
-# The real backend does not exist yet: api-mock serves example responses from api/openapi.yaml.
-# When the backend appears it replaces api-mock and joins both networks ("app" and "data").
+# The backend is the only service on both networks. For front-end work without a database use
+# docker-compose.mock.yml (Prism mock of api/openapi.yaml instead of the real API).
 name: mood-swing
 
 x-logging: &default-logging          # rotate container logs, stdout/stderr only
@@ -41,21 +41,33 @@ services:
         limits: { cpus: "1.0", memory: 512M }
     logging: *default-logging
 
-  api-mock:
+  backend:
     build:
-      context: ./api
-    image: mood-swing/api-mock:${IMAGE_TAG:-1.0.0}
+      context: .                                 # repository root: the image carries the SQL migrations
+      dockerfile: backend/Dockerfile
+    image: mood-swing/backend:${IMAGE_TAG:-1.0.0}
     restart: unless-stopped
     init: true                                   # tiny init process: forwards signals, reaps children
     environment:
-      PORT: "4010"
-    networks: [app]
+      NODE_ENV: production
+      PORT: "3000"
+      # least-privilege role backend_app (created by 003_roles.sql), never the superuser
+      DATABASE_URL: postgres://backend_app:${BACKEND_DB_PASSWORD:?set BACKEND_DB_PASSWORD in .env}@db:5432/${POSTGRES_DB:-musicmood}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (at least 32 characters)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${IMAGE_TAG:-1.0.0}
+    depends_on:
+      db:
+        condition: service_healthy               # schema and roles exist before the API starts
+    networks: [app, data]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4010/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/v1/health || exit 1"]
       interval: 15s
       timeout: 3s
       retries: 3
-      start_period: 10s
+      start_period: 20s
+    stop_grace_period: 20s                       # finish in-flight requests on SIGTERM
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 256M }
@@ -66,16 +78,17 @@ services:
       context: .                                 # repository root: the app needs design/tokens
       dockerfile: frontend/Dockerfile
       args:
-        VITE_API_MOCK: ${VITE_API_MOCK:-true}
+        VITE_API_MOCK: ${VITE_API_MOCK:-false}
         VITE_API_BASE: ${VITE_API_BASE:-/api/v1}
     image: mood-swing/frontend:${IMAGE_TAG:-1.0.0}
     restart: unless-stopped
     environment:
-      API_UPSTREAM: ${API_UPSTREAM:-http://api-mock:4010}
+      API_UPSTREAM: ${API_UPSTREAM:-http://backend:3000}
+      API_PATH_PREFIX: ${API_PATH_PREFIX:-/api/v1/}
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
     depends_on:
-      api-mock:
+      backend:
         condition: service_healthy               # start the proxy target first
     networks: [app]
     healthcheck:

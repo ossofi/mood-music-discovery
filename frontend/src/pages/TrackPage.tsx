@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useRecordListening, useTrack } from '@/api/queries';
 import { statusOf } from '@/api/errors';
 import { Button, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { TrackPlayer } from '@/components/TrackPlayer';
 import { toast } from '@/stores/toastStore';
 
 export function TrackPage() {
@@ -45,12 +46,7 @@ export function TrackPage() {
         ))}
       </div>
       <section className="card stack" aria-label="Listen">
-        {t.embeds.map((e) => (
-          <div key={e.provider} className="embed">
-            Player: {e.provider} ({e.id}). The embedded player appears here when a real catalogue is
-            connected.
-          </div>
-        ))}
+        <TrackPlayer embeds={t.embeds} title={t.title} />
         <div className="row">
           <Button onClick={markListened} loading={record.isPending}>
             I listened to this

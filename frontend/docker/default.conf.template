@@ -1,5 +1,5 @@
 # Rendered at container start by the nginx image (envsubst on /etc/nginx/templates).
-# ${API_UPSTREAM} is the only substituted variable; every $name below is an nginx variable.
+# ${API_UPSTREAM} and ${API_PATH_PREFIX} are the substituted variables; every $name below is an nginx variable.
 server {
   listen 8080;
   server_name _;
@@ -24,12 +24,13 @@ server {
     return 200 "ok\n";
   }
 
-  # REST API: the SPA calls /api/v1/..., the upstream serves the same paths without the prefix.
+  # REST API: the SPA calls /api/v1/... and the back-end serves the same paths (prefix kept).
+  # ${API_PATH_PREFIX} is "/api/v1/" for the real back-end and "/" for the Prism mock (no prefix).
   # Resolved at request time (Docker DNS) so nginx starts even if the API is still booting.
   location /api/v1/ {
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $api_upstream ${API_UPSTREAM};
-    rewrite ^/api/v1/(.*)$ /$1 break;
+    rewrite ^/api/v1/(.*)$ ${API_PATH_PREFIX}$1 break;
     proxy_pass $api_upstream;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

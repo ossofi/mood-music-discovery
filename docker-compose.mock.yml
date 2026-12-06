@@ -1,0 +1,26 @@
+# Front-end work without a database: Prism serves example responses from api/openapi.yaml.
+#   docker compose -f docker-compose.yml -f docker-compose.mock.yml up --build frontend api-mock
+# (start only these two services; the real backend and db are not needed)
+services:
+  api-mock:
+    build:
+      context: ./api
+    image: mood-swing/api-mock:${IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    init: true
+    environment:
+      PORT: "4010"
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4010/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+  frontend:
+    environment:
+      API_UPSTREAM: http://api-mock:4010
+      API_PATH_PREFIX: /               # Prism serves the paths without /api/v1
+    depends_on: !override
+      api-mock:
+        condition: service_healthy

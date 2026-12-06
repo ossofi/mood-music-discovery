@@ -12,9 +12,10 @@ Author: Sofya Asinskaya
 | 2. API documentation | [`api/`](api/) | OpenAPI 3 contract, published docs, error catalogue, quiz-to-playlist tutorial, mock server | [see below](#stage-2-api-documentation) |
 | 3. Front-End SPA | [`frontend/`](frontend/) | React + TypeScript single-page app, tests, architecture and user-flow docs | [see below](#stage-3-front-end) |
 | 3. Adaptive UI | [`design/`](design/) | Design tokens (single source of truth), mockups for phone, tablet and desktop, Figma link | [see below](#adaptive-ui-mockups) |
-| 4. Containerization | [`docker-compose.yml`](docker-compose.yml) and a `Dockerfile` in `frontend/`, `api/`, `database/` | Three containers (SPA on nginx, API mock, PostgreSQL), healthchecks, limits, isolated networks | [`docs/containerization.md`](docs/containerization.md) |
+| 4. Containerization | [`docker-compose.yml`](docker-compose.yml) and a `Dockerfile` in `frontend/`, `backend/`, `database/` | Containers (SPA on nginx, API, PostgreSQL), healthchecks, limits, isolated networks | [`docs/containerization.md`](docs/containerization.md) |
+| 5. Back-end | [`backend/`](backend/) | NestJS + TypeORM REST API (18 operations), JWT, tests, CI/CD, Render deployment | [`docs/backend.md`](docs/backend.md) |
 
-Each stage is tagged in Git: `stage-1-database`, `stage-2-api`, `stage-3-frontend`, `stage-4-containers`.
+Each stage is tagged in Git: `stage-1-database`, `stage-2-api`, `stage-3-frontend`, `stage-4-containers`, `stage-5-backend`.
 
 ## Stage 2: API documentation
 
@@ -34,7 +35,7 @@ npm run docs     # rebuild docs/index.html
 
 ## Stage 3: Front-End
 
-React 19, TypeScript (strict), Vite, React Router, TanStack Query, Zustand, react-hook-form + zod. The app talks to the API from stage 2. Until the real backend is deployed, a mock API (MSW) with the same contract is used.
+React 19, TypeScript (strict), Vite, React Router, TanStack Query, Zustand, react-hook-form + zod. The app talks to the API from stage 2. It works with the real back-end (stage 5) and, for development, with a mock API (MSW) that follows the same contract.
 
 ```bash
 cd frontend
@@ -70,12 +71,22 @@ Adaptive behaviour in the code:
 ## Stage 4: Containerization
 
 ```bash
-cp .env.example .env            # set the three passwords in .env
-docker compose up --build       # app on http://localhost:8080
+cp .env.example .env            # set the passwords and JWT_SECRET in .env
+docker compose up --build       # app on http://localhost:8080, API on /api/v1
 ```
 
 Images, containers, variables, architecture diagram, requirement table and metrics: [`docs/containerization.md`](docs/containerization.md).
 
+## Stage 5: Back-end
+
+NestJS + TypeORM + PostgreSQL. Requirements table, architecture, endpoints, security, tests, CI/CD and Render deployment: [`docs/backend.md`](docs/backend.md). Commands for developers: [`backend/README.md`](backend/README.md).
+
+```bash
+cd backend && npm ci && npm test          # unit tests, no database needed
+```
+
+Real catalogue (ListenBrainz + MusicBrainz + Wikipedia, no keys): `docs/backend.md`, section 12.
+
 ## Secrets
 
-No keys or passwords are stored in this repository. The database scripts take passwords as command-line variables, and the demo values in the READMEs are for local development only.
+No keys or passwords are stored in this repository. The database scripts take passwords as command-line variables, the back-end reads every secret (`DATABASE_URL`, `JWT_SECRET`) from environment variables, and the demo values in the READMEs are for local development only.

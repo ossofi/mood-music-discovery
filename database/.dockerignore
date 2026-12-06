@@ -1,4 +1,4 @@
 # Only the migrations and the init script go into the image.
 *
-!00[1-6]_*.sql
+!00[1-9]_*.sql
 !docker/10-migrate.sh

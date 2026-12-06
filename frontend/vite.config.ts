@@ -11,7 +11,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // Real backend (Docker Compose): the SPA calls /api/v1/... on its own origin.
-    proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: true } },
+    proxy: { '/api': { target: process.env.API_PROXY_TARGET ?? 'http://localhost:8080', changeOrigin: true } },
     fs: { allow: ['..'] },
   },
   build: {

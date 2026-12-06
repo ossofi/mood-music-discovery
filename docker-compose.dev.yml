@@ -6,6 +6,8 @@ services:
       - "5433:5432"          # psql -h localhost -p 5433 -U postgres musicmood
     environment:
       LOAD_DEMO_DATA: "true"
-  api-mock:
+  backend:
     ports:
-      - "4010:4010"          # curl http://localhost:4010/health
+      - "3000:3000"          # curl http://localhost:3000/api/v1/health
+    environment:
+      LOG_LEVEL: debug

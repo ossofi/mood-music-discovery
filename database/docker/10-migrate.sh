@@ -14,6 +14,9 @@ run -f "$DIR/002_logic.sql"
 run -v backend_password="$BACKEND_DB_PASSWORD" \
     -v reporting_password="$REPORTING_DB_PASSWORD" -f "$DIR/003_roles.sql"
 run -f "$DIR/004_reference_data.sql"
+run -f "$DIR/007_playlist_requested_limit.sql"
+run -f "$DIR/008_wikipedia_source.sql"
+run -f "$DIR/009_more_rock_genres.sql"
 
 if [ "${LOAD_DEMO_DATA:-false}" = "true" ]; then
   echo "LOAD_DEMO_DATA=true: loading demo data (development only)"
