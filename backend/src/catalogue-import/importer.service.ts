@@ -47,10 +47,17 @@ export class CatalogueImporter {
     const seen = new Set<string>();
 
     for (const genre of options.genres) {
-      const candidates = await this.popularity.topRecordings(
-        genre,
-        Math.min(options.perGenre * CANDIDATE_FACTOR, MAX_CANDIDATES),
-      );
+      let candidates: string[];
+      try {
+        candidates = await this.popularity.topRecordings(
+          genre,
+          Math.min(options.perGenre * CANDIDATE_FACTOR, MAX_CANDIDATES),
+        );
+      } catch (error) {
+        report.failed++; // one unreachable genre must not stop the whole import
+        this.log.warn({ genre, error: String(error) }, 'genre skipped');
+        continue;
+      }
       let importedInGenre = 0;
       for (const mbid of candidates) {
         if (importedInGenre >= options.perGenre) break;

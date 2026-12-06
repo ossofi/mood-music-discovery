@@ -53,14 +53,24 @@ export class FetchHttpClient extends HttpJson {
           signal: AbortSignal.timeout(this.options.timeoutMs ?? 20_000),
         });
         if (response.status === 404) return null;
-        if (response.ok) return (await response.json()) as T;
+        if (response.ok) return await this.parseJson<T>(response, url);
         if (!RETRYABLE.has(response.status) || attempt >= maxAttempts) {
           throw new HttpRequestError(response.status, redactUrl(url));
         }
       } catch (error) {
         if (error instanceof HttpRequestError || attempt >= maxAttempts) throw error;
+        // network errors and TransientBodyError fall through to another attempt
       }
       await this.sleep(1000 * 2 ** (attempt - 1)); // 1 s, 2 s, 4 s ...
+    }
+  }
+
+  /** A 200 page with HTML (a rate-limit or maintenance page) is a transient failure, not data: retried like a 5xx. */
+  private async parseJson<T>(response: Response, url: string): Promise<T> {
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new TransientBodyError(redactUrl(url));
     }
   }
 
@@ -70,5 +80,11 @@ export class FetchHttpClient extends HttpJson {
     const wait = last === undefined ? 0 : last + interval - this.now();
     if (wait > 0) await this.sleep(wait);
     this.lastRequest.set(host, this.now());
+  }
+}
+
+class TransientBodyError extends Error {
+  constructor(url: string) {
+    super(`Response from ${url} was not valid JSON`);
   }
 }

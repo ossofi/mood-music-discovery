@@ -9,6 +9,7 @@ import {
   CatalogueStore,
   DeezerSource,
   HttpJson,
+  PlayerStore,
   PopularitySource,
   MusicBrainzSource,
   WikipediaSource,
@@ -16,6 +17,7 @@ import {
 import { TagCount, TrackToSave } from './types';
 import { WikipediaClient } from './wikipedia.client';
 import { DeezerClient, simplify } from './deezer.client';
+import { PlayerBackfill } from './player-backfill.service';
 import { isExcludedArtist, MAX_TRACKS_PER_ARTIST } from './artist-filter';
 
 const tag = (name: string, count: number): TagCount => ({ name, count });
@@ -179,6 +181,24 @@ describe('FetchHttpClient', () => {
     const { client, sleeps } = setup(fetchFn, 0);
     expect(await client.get('https://a.test/x')).toEqual({ a: 1 });
     expect(sleeps.filter((ms) => ms > 0)).toEqual([1000, 2000]);
+  });
+
+  it('retries a 200 answer that is not JSON (an HTML error page)', async () => {
+    const html = {
+      status: 200,
+      ok: true,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    } as unknown as Response;
+    const fetchFn = jest
+      .fn()
+      .mockResolvedValueOnce(html)
+      .mockResolvedValueOnce(response(200, { a: 2 }));
+    const { client } = setup(fetchFn, 0);
+    expect(await client.get('https://a.test/x')).toEqual({ a: 2 });
+    const always = jest.fn().mockResolvedValue(html);
+    await expect(setup(always, 0).client.get('https://a.test/x')).rejects.toThrow('not valid JSON');
   });
 
   it('gives up after the last attempt and on errors that retrying cannot fix', async () => {
@@ -417,6 +437,15 @@ describe('CatalogueImporter', () => {
   const run = (i: CatalogueImporter, genres = ['metal'], perGenre = 5, dryRun = false) =>
     i.run({ genres, perGenre, dryRun });
 
+  it('skips a genre whose candidate list cannot be loaded and goes on with the next', async () => {
+    const { importer, popularity, saved } = setup();
+    (popularity.topRecordings as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    const report = await run(importer, ['metal', 'rock']);
+    expect(report.failed).toBe(1);
+    expect(report.imported).toBe(2);
+    expect(saved).toHaveLength(2);
+  });
+
   it('imports tracks with tags, identifiers, genres and an artist fact', async () => {
     const { importer, saved } = setup();
     expect(await run(importer)).toEqual({
@@ -583,5 +612,69 @@ describe('importer: pop filter and per-artist limit', () => {
     const report = await importer.run({ genres: ['rock'], perGenre: 10, dryRun: false });
     expect(saved).toHaveLength(0);
     expect(report).toMatchObject({ imported: 0, skippedFiltered: 7 });
+  });
+});
+
+describe('Deezer loose search and player backfill', () => {
+  it('falls back to a loose search when the fielded search finds nothing', async () => {
+    const urls: string[] = [];
+    const client = new DeezerClient({
+      get: async (url: string) => {
+        urls.push(url);
+        return urls.length === 1
+          ? { data: [] }
+          : {
+              data: [
+                {
+                  id: 77,
+                  title: 'Sgt. Pepper’s Lonely Hearts Club Band',
+                  artist: { name: 'The Beatles' },
+                },
+              ],
+            };
+      },
+    } as unknown as HttpJson);
+    expect(await client.findTrackId('The Beatles', "Sgt. Pepper's Lonely Hearts Club Band")).toBe(
+      77,
+    );
+    expect(urls).toHaveLength(2);
+    expect(decodeURIComponent(urls[1] ?? '')).toContain('The Beatles Sgt. Pepper');
+  });
+
+  function backfill(find: jest.Mock, dryRun = false) {
+    const saved: [number, number][] = [];
+    const store = {
+      tracksWithoutPlayer: async () => [
+        { trackId: 1, artist: 'A', title: 'One' },
+        { trackId: 2, artist: 'B', title: 'Two' },
+        { trackId: 3, artist: 'C', title: 'Three' },
+      ],
+      savePlayer: async (t: number, d: number) => void saved.push([t, d]),
+    } as unknown as PlayerStore;
+    const log = { info: jest.fn(), warn: jest.fn() };
+    return {
+      run: () => new PlayerBackfill({ findTrackId: find } as DeezerSource, store, log).run(dryRun),
+      saved,
+      log,
+    };
+  }
+
+  it('stores the ids it finds and reports the rest', async () => {
+    const find = jest
+      .fn()
+      .mockResolvedValueOnce(11)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('down'));
+    const { run, saved, log } = backfill(find);
+    expect(await run()).toEqual({ checked: 3, found: 1, missing: 1, failed: 1 });
+    expect(saved).toEqual([[1, 11]]);
+    expect(log.info).toHaveBeenCalledWith({ artist: 'B', title: 'Two' }, 'no player found');
+    expect(log.warn).toHaveBeenCalled();
+  });
+
+  it('writes nothing in a dry run', async () => {
+    const { run, saved } = backfill(jest.fn().mockResolvedValue(5), true);
+    expect(await run()).toMatchObject({ found: 3 });
+    expect(saved).toEqual([]);
   });
 });
