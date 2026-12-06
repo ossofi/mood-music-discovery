@@ -3,7 +3,8 @@
 REST API of **Mood Swing**: NestJS (TypeScript) + TypeORM + PostgreSQL 16. It implements every operation of the contract [`api/openapi.yaml`](../api/openapi.yaml) (18 operations under `/api/v1`) on top of the schema from stage 1 ([`database/`](../database/)).
 
 - Code: [`backend/`](../backend/) (`backend/README.md` has the day-to-day commands)
-- Live API: _set after the first deploy_ → `https://<your-service>.onrender.com/api/v1/health`
+- Live API: <https://mood-swing-api.onrender.com/api/v1/health>
+- Live web app: <https://mood-swing-web.onrender.com>
 - Interactive docs: [`api/docs/index.html`](../api/docs/index.html) (rendered from the same OpenAPI file)
 
 ## 1. Requirements and how each one is met
