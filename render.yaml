@@ -29,8 +29,8 @@ services:
         generateValue: true
       - key: RUN_MIGRATIONS         # create/update tables on start (idempotent)
         value: "true"
-      - key: SEED_DEMO_DATA         # demo catalogue (005_test_data.sql); set to false once real data is loaded
-        value: "true"
+      - key: SEED_DEMO_DATA         # off: the catalogue is real data loaded by the importer (docs/backend.md section 12)
+        value: "false"
       - key: LOG_LEVEL
         value: info
       - key: CORS_ORIGINS           # address of the web app, e.g. https://mood-swing-web.onrender.com
