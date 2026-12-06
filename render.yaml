@@ -6,6 +6,7 @@ databases:
   - name: mood-swing-db
     databaseName: musicmood
     user: mood_app
+    region: frankfurt
     plan: free                      # free PostgreSQL is deleted after about 30 days: upgrade for real use
 
 services:
