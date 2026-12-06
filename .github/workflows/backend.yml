@@ -45,6 +45,7 @@ jobs:
       JWT_SECRET: ci-only-jwt-secret-ci-only-jwt-secret-0123456789
       MIGRATIONS_DIR: ../database
       SEED_DEMO_DATA: 'true'
+      LOG_LEVEL: error          # show server errors in the integration-test log
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
