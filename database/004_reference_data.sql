@@ -41,7 +41,8 @@ FROM (VALUES
  ('target-mood',1,'Comforted'), ('target-mood',2,'Lifted'), ('target-mood',3,'Challenged'), ('target-mood',4,'Let it all out'),
  ('setting',1,'Winding down'), ('setting',2,'Working or studying'), ('setting',3,'Driving or moving'), ('setting',4,'Late at night'),
  ('pace',1,'Slow burn'), ('pace',2,'Mid-tempo'), ('pace',3,'Driving'), ('pace',4,'Pounding')
-) AS o(qcode, pos, label) JOIN quiz_question q ON q.code = o.qcode;
+) AS o(qcode, pos, label) JOIN quiz_question q ON q.code = o.qcode
+ORDER BY q.position, o.pos;   -- deterministic option_id: 1..16 in display order (matches api/openapi.yaml examples)
 
 -- option -> mood tag mapping: (question code, option position, tag code, weight)
 INSERT INTO quiz_option_tag(option_id, tag_id, weight)
