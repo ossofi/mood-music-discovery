@@ -41,7 +41,7 @@ Open **http://localhost:8080** (the port is published on this computer only; set
 | Structured (JSON) logs | nginx and the back-end (pino) write one JSON object per line to stdout; compose rotates logs (`json-file`, 10 MB × 3) | `docker compose logs frontend backend` |
 | Separate compose files for dev / test | [`docker-compose.dev.yml`](../docker-compose.dev.yml) (publishes DB and API ports), [`docker-compose.test.yml`](../docker-compose.test.yml) (runs the 29 database tests) | commands in [Environments](#environments) |
 | Build cache / old image clean-up | [`scripts/docker-clean.sh`](../scripts/docker-clean.sh) (all four images) | run it |
-| Image vulnerability scan | [`scripts/scan-images.sh`](../scripts/scan-images.sh) (Docker Scout) writes [`containerization-scan.md`](containerization-scan.md) | run it; the report is committed after the run |
+| Image vulnerability scan | [`scripts/scan-images.sh`](../scripts/scan-images.sh) (Grype) writes [`containerization-scan.md`](containerization-scan.md); results and remaining findings are explained [below](#result-of-the-vulnerability-scan) | `brew install grype`, then run the script |
 | Metrics: build time, sizes before/after, cold start | [`scripts/measure-containers.sh`](../scripts/measure-containers.sh) writes [`containerization-metrics.md`](containerization-metrics.md); the "before" image is [`frontend/Dockerfile.naive`](../frontend/Dockerfile.naive) | run the script |
 
 ## Architecture
@@ -179,7 +179,32 @@ time docker compose stop
 docker compose ps -a           # exit codes: 0 for a clean stop, 137 would mean the kill timeout was reached
 ```
 
-Each service gets its own stop signal. The back-end receives `SIGTERM` (`init: true` forwards it to Node, and `app.enableShutdownHooks()` in `backend/src/main.ts` lets in-flight requests finish within `stop_grace_period: 20s`). nginx stops on `SIGQUIT`, which is a graceful stop: it finishes current requests first. The official PostgreSQL image stops on `SIGINT` (fast shutdown): running transactions are rolled back, connections are closed by the server, and the database files stay consistent; `stop_grace_period: 30s` leaves time for that. Clients such as the back-end reconnect on the next start. Measure the actual time with the `time` command above.
+Each service gets its own stop signal. The back-end receives `SIGTERM` (`init: true` forwards it to Node, and `app.enableShutdownHooks()` in `backend/src/main.ts` lets in-flight requests finish within `stop_grace_period: 20s`). nginx stops on `SIGQUIT`, which is a graceful stop: it finishes current requests first. The official PostgreSQL image stops on `SIGINT` (fast shutdown): running transactions are rolled back, connections are closed by the server, and the database files stay consistent; `stop_grace_period: 30s` leaves time for that. Clients such as the back-end reconnect on the next start. Measured on the author's Mac on 2026-12-18: `docker compose exec db id` printed `uid=70(postgres) gid=70(postgres)`, and `time docker compose stop` stopped the whole stack in about 0.7 s (front-end 0.3 s, back-end 0.2 s, database 0.1 s), far below the grace periods, so no container needed the kill timeout.
+
+## Result of the vulnerability scan
+
+Scanner: Grype 0.124.0 on the four project images (`scripts/scan-images.sh`, run on 2026-12-18 on the author's Mac, linux/arm64 images). The full per-image list is in [`containerization-scan.md`](containerization-scan.md).
+
+| Image | Critical | High | Medium | Low | First scan (before hardening): Critical / High |
+|---|---|---|---|---|---|
+| `mood-swing/frontend` | 0 | 12 | 10 | 0 | 53 / 210 |
+| `mood-swing/backend` | 0 | 9 | 3 | 0 | 1 / 43 |
+| `mood-swing/api-mock` | 0 | 12 | 7 | 1 | 2 / 74 |
+| `mood-swing/db` | 0 | 9 | 3 | 0 | 0 / 9 |
+
+**What was changed because of the scan**
+
+- `apk upgrade --no-cache` in every runtime stage installs the OS package fixes published after the base image was built (curl, OpenSSL, brotli and others).
+- Front-end: the base image pins nginx and four optional modules to one exact version, so `apk upgrade` could not update nginx (9 Critical and 11 High findings in nginx alone). The modules are not used by this site, so they were removed and nginx was upgraded from `1.28.2-r1` to `1.28.3-r12`. The site and the `/api/v1` proxy were checked afterwards (`curl http://localhost:8080/` returns 200, `curl http://localhost:8080/api/v1/health` returns `"status":"ok"`).
+- Back-end and API mock: npm is removed from the runtime image (only `node` is needed to run), which removed most findings that came from npm's own dependencies.
+
+**What remains, and why it was not hidden**
+
+- `busybox`, `busybox-binsh` and `ssl_client` (Alpine packages, present in every image, several CVEs each): the vulnerability database lists fixed versions, but the Alpine 3.23 repository offered no newer version when checked (`apk list --upgradable` in the front-end image listed only nginx). These are fixed by a later base-image rebuild, so the scan is re-run and the images are rebuilt with `docker compose build --pull` before each release.
+- `lodash` and `@faker-js/faker` in `api-mock`: dependencies of the Prism mock server (a front-end development tool). They are not part of the default stack (`docker compose up` starts frontend, backend and db only), and updating them means a newer Prism release.
+- Medium and Low findings are counted in the table and are not analysed one by one.
+
+The numbers are the scanner's output at one point in time: vulnerability databases change daily, so a later run gives different counts.
 
 ## Resource requirements
 
@@ -195,12 +220,12 @@ Disk: about 1 GB for images and build cache. The limits are configured values; t
 
 - No secret is stored in a Dockerfile, an image or the repository; passwords exist only in the local `.env` (ignored by Git).
 - All three containers run as non-root users.
-- Base images are patched at build time: every runtime stage runs `apk upgrade --no-cache` (OS package fixes published after the base image was built), and the Node runtime images (back-end, API mock) have npm removed because the runtime only needs `node`. Rebuild with `docker compose build --pull` to pick up newer base images.
+- Base images are patched at build time: every runtime stage runs `apk upgrade --no-cache` (OS package fixes published after the base image was built). The front-end image also drops the four optional nginx modules (geoip, image-filter, njs, xslt) that the site does not use, which lets nginx itself be upgraded (the base image pins it to one exact version). The Node runtime images (back-end, API mock) have npm removed because the runtime only needs `node`. Rebuild with `docker compose build --pull` to pick up newer base images.
 - The database network is `internal`: the database has no route to the outside and no published port in the base configuration.
 - `.env.example` contains no passwords: every secret is empty, so a copy that is not edited does not start (`${VAR:?...}`). `scripts/init-env.sh` creates `.env` with random values and mode 600.
 - The web port is published on `127.0.0.1` only unless `FRONTEND_BIND` is changed.
 - nginx sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers and hides its version.
-- Base images are official images with pinned major/minor tags. Vulnerability scan: [`scripts/scan-images.sh`](../scripts/scan-images.sh), report in [`containerization-scan.md`](containerization-scan.md).
+- Base images are official images with pinned major/minor tags. Vulnerability scan: [`scripts/scan-images.sh`](../scripts/scan-images.sh), report in [`containerization-scan.md`](containerization-scan.md), explanation in [Result of the vulnerability scan](#result-of-the-vulnerability-scan).
 
 ## What is not done
 
@@ -209,5 +234,5 @@ Stated openly so the table above is not read as more than it is.
 - **Back-end container:** added in stage 5. The image is built by the CI and by `docker compose up --build` on the author's machine, and the same Dockerfile is deployed on Render. The application is also tested against PostgreSQL 16 directly.
 - **Not done from the "maximum" list:** custom base image, Prometheus metrics, centralised logging, debugger mode, Docker secrets or an external vault, network policies beyond the two isolated networks, and a production compose file separate from the base one.
 - **JSON logs** are produced by nginx and the back-end. Prism and PostgreSQL write plain text.
-- **Vulnerability scan:** the script `scripts/scan-images.sh` (Docker Scout) is in the repository; its output is [`containerization-scan.md`](containerization-scan.md). Findings in the base images are reported there, not hidden. Scanning is run by hand, not yet in the CI pipeline.
+- **Vulnerability scan:** done by hand with `scripts/scan-images.sh` (Grype), not yet a step of the CI pipeline. Some High findings remain and are listed openly in [Result of the vulnerability scan](#result-of-the-vulnerability-scan).
 - The Dockerfiles and compose files were checked with `docker compose config`, ShellCheck and a test build of the front-end sources outside Docker. The numbers in `containerization-metrics.md` come from running `scripts/measure-containers.sh` on the author's machine; the file is regenerated by that script.
