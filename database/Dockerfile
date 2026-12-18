@@ -10,6 +10,10 @@ LABEL org.opencontainers.image.title="mood-swing-db" \
       org.opencontainers.image.description="PostgreSQL 16 with the Mood Swing schema" \
       org.opencontainers.image.version="1.0.0"
 
+# Security: base images are rebuilt rarely, so install the OS package fixes published since then.
+USER root
+RUN apk upgrade --no-cache
+
 # Migrations change rarely; the init script is the last, smallest layer.
 COPY --chown=postgres:postgres 0[0-9][0-9]_*.sql /opt/musicmood/migrations/
 COPY --chown=postgres:postgres docker/10-migrate.sh /docker-entrypoint-initdb.d/10-migrate.sh

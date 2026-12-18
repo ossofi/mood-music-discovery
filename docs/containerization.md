@@ -3,13 +3,13 @@
 Mood Swing runs in three containers. One command starts them all:
 
 ```bash
-cp .env.example .env          # then change the passwords in .env
+./scripts/init-env.sh         # creates .env with random passwords (or: cp .env.example .env and fill in the empty values)
 docker compose up --build     # first start takes a few minutes
 ```
 
-Open **http://localhost:8080**. Stop with `Ctrl+C`; remove containers with `docker compose down` (add `-v` to also delete the database volume).
+Open **http://localhost:8080** (the port is published on this computer only; set `FRONTEND_BIND=0.0.0.0` in `.env` to open it to the network). Stop with `Ctrl+C`; remove containers with `docker compose down` (add `-v` to also delete the database volume).
 
-> **Status of the back-end.** The real back-end does not exist yet. The API is replaced by a mock server that returns the example responses of the OpenAPI contract (`api/openapi.yaml`). The database container is complete (schema, roles, reference data) and waits for the back-end; nothing in the compose file connects to it yet. See [What is not done](#what-is-not-done).
+> **Status of the back-end (stage 5).** The compose file now runs the real back-end (NestJS, see [`backend.md`](backend.md)) between the web app and the database. The Prism mock from stage 4 is kept for front-end work without a database: `docker-compose.mock.yml`. Sections below were written for stage 4 and updated where the back-end changes them. See [What is not done](#what-is-not-done).
 
 ## Requirements checklist: claimed → where → how to check
 
@@ -20,15 +20,15 @@ Open **http://localhost:8080**. Stop with `Ctrl+C`; remove containers with `dock
 | Layers ordered: stable first, changing last | Dependency manifest and `npm ci` come before the sources in `frontend/Dockerfile`; migrations before the init script in `database/Dockerfile` | Change a file in `frontend/src` and rebuild: the `npm ci` step shows `CACHED` |
 | All settings through ENV, nothing hardcoded | `ENV`/`ARG` in the Dockerfiles, `environment:` in [`docker-compose.yml`](../docker-compose.yml), values in [`.env.example`](../.env.example) | `docker compose config` prints the resolved configuration |
 | Volumes for persistent data | `pgdata` volume for PostgreSQL in `docker-compose.yml`; `VOLUME` in `database/Dockerfile` | `docker volume ls`; data survives `docker compose down` and `up` |
-| Ports (`EXPOSE`) | `EXPOSE 8080` / `4010` / `5432` in the three Dockerfiles | `docker compose ps` |
-| Image size is reasonable, multi-stage build | Front-end: Node build stage, nginx runtime stage. API mock: install stage, runtime stage. Alpine bases everywhere | [`containerization-metrics.md`](containerization-metrics.md) (before/after table), `docker image ls "mood-swing/*"` |
+| Ports (`EXPOSE`) | `EXPOSE 8080` / `3000` / `4010` / `5432` in the Dockerfiles. Only the web port is published, and only on `127.0.0.1` by default (`FRONTEND_BIND`) | `docker compose ps` |
+| Image size is reasonable, multi-stage build | Front-end: Node build stage, nginx runtime stage. Back-end: build, production-dependencies and runtime stages. API mock: install stage, runtime stage. Alpine bases everywhere | [`containerization-metrics.md`](containerization-metrics.md) (before/after table), `docker image ls "mood-swing/*"` |
 | Package cache cleaned, no build tools in the final image | `npm cache clean --force`; compilers and `node_modules` of the front-end stay in the build stage | `docker history mood-swing/frontend:1.0.0` |
-| No secrets in images or in the repository | Passwords come only from `.env` (git-ignored) at run time; `.env.example` has placeholders | `git ls-files | grep -E '(^|/)\.env$'` prints nothing; `docker history --no-trunc mood-swing/frontend:1.0.0 | grep -i password` prints nothing |
-| Non-root user | Front-end: `USER nginx` (nginx-unprivileged). API mock: `USER node`. Database: `USER postgres` | `docker compose exec frontend id`, `docker compose exec api-mock id`, `docker compose exec db id` (none is `uid=0`) |
+| No secrets in images or in the repository | Passwords come only from `.env` (git-ignored) at run time; `.env.example` has empty values (compose refuses to start until they are set) and `scripts/init-env.sh` generates random ones | `git ls-files | grep -E '(^|/)\.env$'` prints nothing; `docker history --no-trunc mood-swing/frontend:1.0.0 | grep -i password` prints nothing |
+| Non-root user | Front-end: `USER nginx` (nginx-unprivileged). Back-end and API mock: `USER node`. Database: `USER postgres` | `docker compose exec frontend id`, `docker compose exec backend id`, `docker compose exec db id` (none is `uid=0`) |
 | Versioned images, no `latest` | `image: mood-swing/<name>:${IMAGE_TAG}` (default `1.0.0`); base images use pinned major/minor tags | `docker image ls "mood-swing/*"` |
 | `docker-compose.yml`, all services start with `docker compose up` | [`docker-compose.yml`](../docker-compose.yml) | `docker compose up --build`, then `docker compose ps` shows 3 services `healthy` |
-| `depends_on` between services | `frontend` waits for `api-mock` to be `healthy` | `docker compose up` order in the log |
-| Isolated networks | `app` (frontend ↔ API mock) and `data` (`internal: true`, database only: no route to the outside) | `docker network inspect mood-swing_data` shows `"Internal": true` |
+| `depends_on` between services | `backend` waits for `db` to be `healthy`; `frontend` waits for `backend` to be `healthy` | `docker compose up` order in the log |
+| Isolated networks | `app` (frontend ↔ back-end) and `data` (`internal: true`, back-end ↔ database: no route to the outside). Only the back-end is on both | `docker network inspect mood-swing_data` shows `"Internal": true` |
 | Volumes for the database | `pgdata` | see above |
 | Variables from `.env`, plus `.env.example` | `${VAR}` substitution in compose; required passwords use `${VAR:?message}` so the stack refuses to start without them | `docker compose config` without `.env` fails with a clear message |
 | README with launch instructions | this file, section "Quick start" and [README.md](../README.md) | follow the steps |
@@ -38,9 +38,10 @@ Open **http://localhost:8080**. Stop with `Ctrl+C`; remove containers with `dock
 | Resource limits | `deploy.resources.limits` for every service | `docker stats --no-stream` |
 | Graceful shutdown | nginx stops on `SIGQUIT`; `init: true` and `exec` give Prism `SIGTERM`; PostgreSQL has `stop_grace_period: 30s` | `docker compose stop` finishes without waiting for the 10-second kill timeout |
 | Restart policy | `restart: unless-stopped` | `docker kill` a container: it comes back |
-| Structured (JSON) logs | nginx writes one JSON object per request to stdout; compose rotates logs (`json-file`, 10 MB × 3) | `docker compose logs frontend` |
+| Structured (JSON) logs | nginx and the back-end (pino) write one JSON object per line to stdout; compose rotates logs (`json-file`, 10 MB × 3) | `docker compose logs frontend backend` |
 | Separate compose files for dev / test | [`docker-compose.dev.yml`](../docker-compose.dev.yml) (publishes DB and API ports), [`docker-compose.test.yml`](../docker-compose.test.yml) (runs the 29 database tests) | commands in [Environments](#environments) |
-| Build cache / old image clean-up | [`scripts/docker-clean.sh`](../scripts/docker-clean.sh) | run it |
+| Build cache / old image clean-up | [`scripts/docker-clean.sh`](../scripts/docker-clean.sh) (all four images) | run it |
+| Image vulnerability scan | [`scripts/scan-images.sh`](../scripts/scan-images.sh) (Docker Scout) writes [`containerization-scan.md`](containerization-scan.md) | run it; the report is committed after the run |
 | Metrics: build time, sizes before/after, cold start | [`scripts/measure-containers.sh`](../scripts/measure-containers.sh) writes [`containerization-metrics.md`](containerization-metrics.md); the "before" image is [`frontend/Dockerfile.naive`](../frontend/Dockerfile.naive) | run the script |
 
 ## Architecture
@@ -51,7 +52,7 @@ flowchart LR
 
   subgraph app [network app]
     fe["frontend<br/>nginx-unprivileged :8080<br/>static SPA + /api/v1 proxy"]
-    api["api-mock<br/>Prism :4010<br/>responses from openapi.yaml"]
+    api["backend<br/>NestJS :3000<br/>/api/v1"]
   end
 
   subgraph data ["network data (internal, no outside access)"]
@@ -59,11 +60,12 @@ flowchart LR
     vol[(volume pgdata)]
   end
 
-  fe -->|"/api/v1/* -> /*"| api
+  fe -->|"/api/v1/*"| api
+  api -->|"backend_app role"| db
   db --- vol
-  be["future back-end<br/>(not built yet)"] -.->|joins app + data| api
-  be -.-> db
 ```
+
+The back-end is the only service attached to both networks. `docker-compose.mock.yml` replaces it with the Prism mock for front-end work (nginx then strips the `/api/v1` prefix: `API_PATH_PREFIX=/`).
 
 Build pipeline of the front-end image:
 
@@ -75,15 +77,16 @@ flowchart LR
   C --> E["mood-swing/frontend:1.0.0"]
 ```
 
-Request flow: the browser loads the SPA from nginx. Calls to `/api/v1/...` go to nginx, which removes the `/api/v1` prefix and forwards them to `api-mock` (the mock serves the same paths without the prefix, as written in `api/openapi.yaml`). With the default `VITE_API_MOCK=true` the SPA is built with the in-browser mock (MSW) instead, so the demo does not depend on the API container responses; set it to `false` in `.env` and rebuild to route calls through nginx to `api-mock`.
+Request flow: the browser loads the SPA from nginx. Calls to `/api/v1/...` go to nginx, which forwards them unchanged to `backend`; the back-end reads and writes PostgreSQL as the restricted role `backend_app`. The SPA is built with `VITE_API_MOCK=false`; set it to `true` in `.env` and rebuild to use the in-browser mock (MSW) instead.
 
 ## Images
 
 | Image | Purpose | Base image and why | Main optimisations |
 |---|---|---|---|
 | `mood-swing/frontend` | Serves the built React SPA and proxies `/api/v1` | Build: `node:22-alpine` (LTS, small). Runtime: `nginxinc/nginx-unprivileged:1.28-alpine` (official, runs as non-root on port 8080, alpine is small) | Multi-stage: Node, `node_modules` and sources are not in the final image, only `dist/` (about 1 MB). Dependency layer is cached. `npm ci` uses a BuildKit cache mount. gzip and long cache headers for hashed assets |
+| `mood-swing/backend` | NestJS REST API | `node:22-alpine` | Multi-stage: TypeScript build, production dependencies only (`npm ci --omit=dev`), compiled JS + SQL migrations copied to a clean stage. Runs as `node` |
 | `mood-swing/api-mock` | Prism mock server for `api/openapi.yaml` | `node:22-alpine` (Prism is a Node tool) | Multi-stage: only `@stoplight/prism-cli` is installed, not Redocly and other dev tools. npm cache cleaned. Runs as `node` |
-| `mood-swing/db` | PostgreSQL 16 with the project schema | `postgres:16-alpine` (official image, alpine variant) | Only the six SQL files and one script are copied (`.dockerignore` excludes docs and diagrams). Migrations run on the first start from environment variables, so no password is baked into the image |
+| `mood-swing/db` | PostgreSQL 16 with the project schema | `postgres:16-alpine` (official image, alpine variant) | Only the SQL migrations and one script are copied (`.dockerignore` excludes docs and diagrams). Migrations run on the first start from environment variables, so no password is baked into the image |
 
 Final image sizes and build times are measured by `scripts/measure-containers.sh` and written to [`containerization-metrics.md`](containerization-metrics.md).
 
@@ -99,7 +102,7 @@ Final image sizes and build times are measured by `scripts/measure-containers.sh
 | Container | Role | Ports (host → container) | Volumes | Healthcheck | Limits |
 |---|---|---|---|---|---|
 | `frontend` | Web server and reverse proxy. Entry point for the user | `8080` (`FRONTEND_PORT`) → `8080` | none (stateless) | `wget --spider http://127.0.0.1:8080/healthz` every 15 s | 0.5 CPU, 128 MB |
-| `api-mock` | Stands in for the REST API: example responses from the OpenAPI contract | not published; `4010` only on network `app` (published in the dev override) | none | `wget --spider http://127.0.0.1:4010/health` every 15 s | 0.5 CPU, 256 MB |
+| `backend` | REST API (stage 5) | not published; `3000` only on network `app` (published in the dev override) | none | `wget --spider http://127.0.0.1:3000/api/v1/health` every 15 s | 0.5 CPU, 256 MB |
 | `db` | PostgreSQL with schema, roles and reference data | not published; `5432` only on the internal network `data` (published as `5433` in the dev override) | `pgdata` → `/var/lib/postgresql/data` (database files) | `pg_isready -h 127.0.0.1` every 10 s (TCP, so it turns healthy only after the init scripts have finished) | 1 CPU, 512 MB |
 
 Restart policy of all three: `unless-stopped`. All containers write logs to stdout/stderr only.
@@ -112,23 +115,25 @@ Values are set in `.env` (copy of [`.env.example`](../.env.example)).
 |---|---|---|---|
 | `IMAGE_TAG` | compose | Version tag of the three images | `1.0.0` |
 | `FRONTEND_PORT` | compose | Host port of the web app | `8080` |
+| `FRONTEND_BIND` | compose | Interface the web port is published on: `127.0.0.1` (this computer) or `0.0.0.0` (whole network) | `127.0.0.1` |
 | `POSTGRES_USER` | db | Administrator login | `postgres` |
-| `POSTGRES_PASSWORD` | db | Administrator password. **Required** | none |
+| `POSTGRES_PASSWORD` | db | Administrator password. **Required**, empty in `.env.example` | none |
 | `POSTGRES_DB` | db | Database name | `musicmood` |
-| `BACKEND_DB_PASSWORD` | db | Password of the role `backend_app` (used by the future API). **Required** | none |
+| `BACKEND_DB_PASSWORD` | db | Password of the role `backend_app` (used by the API). **Required** | none |
 | `REPORTING_DB_PASSWORD` | db | Password of the read-only role `reporting_ro`. **Required** | none |
 | `LOAD_DEMO_DATA` | db | `true` loads `005_test_data.sql` (demo data, development only) | `false` (`.env.example`: `true`) |
-| `VITE_API_MOCK` | frontend (build) | `true` = SPA uses the in-browser mock (MSW); `false` = SPA calls `/api/v1` | `true` |
+| `VITE_API_MOCK` | frontend (build) | `true` = SPA uses the in-browser mock (MSW); `false` = SPA calls `/api/v1` | `false` |
 | `VITE_API_BASE` | frontend (build) | API base path used by the SPA | `/api/v1` |
-| `API_UPSTREAM` | frontend (run) | Where nginx proxies `/api/v1` | `http://api-mock:4010` |
-| `PORT` | api-mock | Port Prism listens on | `4010` |
+| `API_UPSTREAM` | frontend (run) | Where nginx proxies `/api/v1` | `http://backend:3000` |
+| `API_PATH_PREFIX` | frontend (run) | Path the upstream expects: `/api/v1/` (back-end) or `/` (mock) | `/api/v1/` |
+| `JWT_SECRET`, `CORS_ORIGINS`, `LOG_LEVEL` | backend | See [`backend.md`](backend.md#9-configuration) | `JWT_SECRET` required (empty in `.env.example`) |
 
 `VITE_*` values are compiled into the static bundle: changing them needs `docker compose up --build`.
 
 ## Environments
 
 ```bash
-# development: also publishes db on :5433 and the API mock on :4010, loads demo data
+# development: also publishes db on :5433 and the API on :3000, loads demo data
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 
 # database tests (29 checks; expect 29 lines "NOTICE:  PASS" and exit code 0)
@@ -137,6 +142,44 @@ docker compose -f docker-compose.yml -f docker-compose.test.yml run --rm db-test
 ```
 
 The base `docker-compose.yml` is the production-like configuration: no database or API ports are published, no demo data unless you ask for it.
+
+## How to check the behaviour
+
+Commands only: the output depends on the machine, so no numbers are claimed here.
+
+**1. The chain browser → nginx → back-end → database really works** (with `VITE_API_MOCK=false`, the default, the SPA does not use the in-browser mock):
+
+```bash
+docker compose up -d --build --wait
+curl -s http://localhost:8080/api/v1/health            # {"status":"ok","database":"up",...} comes from the back-end through nginx
+docker compose exec backend wget -qO- http://127.0.0.1:3000/api/v1/health
+docker compose logs frontend | tail -3                  # nginx access log line for /api/v1/health (JSON)
+docker compose logs backend  | tail -3                  # the back-end's own JSON log line for that request
+```
+
+`"database":"up"` is only reported after the back-end has run a query against PostgreSQL, so the answer proves all three links. With `VITE_API_MOCK=true` (mock build) the browser talks to MSW instead; the `api-mock` container and its `depends_on`/healthcheck are only used by `docker-compose.mock.yml` for front-end work and are not part of the default stack.
+
+**2. The database initialises under `USER postgres` on a named volume, and data survives**:
+
+```bash
+docker compose exec db id                               # uid=70(postgres), not root
+docker compose exec db psql -U postgres -d musicmood -c "SELECT count(*) FROM track;"
+docker compose down                                     # keeps the volume pgdata
+docker compose up -d --wait
+docker compose exec db psql -U postgres -d musicmood -c "SELECT count(*) FROM track;"   # same number
+docker volume ls | grep pgdata
+```
+
+`docker compose down -v` deletes the volume and with it the data: the next start runs the init script again on an empty volume (schema and reference data come back, user data does not). This is the intended difference between `down` and `down -v`.
+
+**3. Graceful stop**:
+
+```bash
+time docker compose stop
+docker compose ps -a           # exit codes: 0 for a clean stop, 137 would mean the kill timeout was reached
+```
+
+Each service gets its own stop signal. The back-end receives `SIGTERM` (`init: true` forwards it to Node, and `app.enableShutdownHooks()` in `backend/src/main.ts` lets in-flight requests finish within `stop_grace_period: 20s`). nginx stops on `SIGQUIT`, which is a graceful stop: it finishes current requests first. The official PostgreSQL image stops on `SIGINT` (fast shutdown): running transactions are rolled back, connections are closed by the server, and the database files stay consistent; `stop_grace_period: 30s` leaves time for that. Clients such as the back-end reconnect on the next start. Measure the actual time with the `time` command above.
 
 ## Resource requirements
 
@@ -152,17 +195,19 @@ Disk: about 1 GB for images and build cache. The limits are configured values; t
 
 - No secret is stored in a Dockerfile, an image or the repository; passwords exist only in the local `.env` (ignored by Git).
 - All three containers run as non-root users.
+- Base images are patched at build time: every runtime stage runs `apk upgrade --no-cache` (OS package fixes published after the base image was built), and the Node runtime images (back-end, API mock) have npm removed because the runtime only needs `node`. Rebuild with `docker compose build --pull` to pick up newer base images.
 - The database network is `internal`: the database has no route to the outside and no published port in the base configuration.
-- Compose refuses to start when a required password is missing (`${VAR:?...}`).
+- `.env.example` contains no passwords: every secret is empty, so a copy that is not edited does not start (`${VAR:?...}`). `scripts/init-env.sh` creates `.env` with random values and mode 600.
+- The web port is published on `127.0.0.1` only unless `FRONTEND_BIND` is changed.
 - nginx sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers and hides its version.
-- Base images are official images with pinned major/minor tags. A vulnerability scan has not been run (see below).
+- Base images are official images with pinned major/minor tags. Vulnerability scan: [`scripts/scan-images.sh`](../scripts/scan-images.sh), report in [`containerization-scan.md`](containerization-scan.md).
 
 ## What is not done
 
 Stated openly so the table above is not read as more than it is.
 
-- **No real back-end container.** `api-mock` returns fixed examples, so the app has no working server-side logic. The database container is not connected to anything yet; it is verified by its own tests (`docker-compose.test.yml`).
+- **Back-end container:** added in stage 5. The image is built by the CI and by `docker compose up --build` on the author's machine, and the same Dockerfile is deployed on Render. The application is also tested against PostgreSQL 16 directly.
 - **Not done from the "maximum" list:** custom base image, Prometheus metrics, centralised logging, debugger mode, Docker secrets or an external vault, network policies beyond the two isolated networks, and a production compose file separate from the base one.
-- **JSON logs** are produced only by nginx. Prism and PostgreSQL write plain text.
-- **No vulnerability scan** (for example `docker scout cves` or `trivy image`) has been run on the final images.
+- **JSON logs** are produced by nginx and the back-end. Prism and PostgreSQL write plain text.
+- **Vulnerability scan:** the script `scripts/scan-images.sh` (Docker Scout) is in the repository; its output is [`containerization-scan.md`](containerization-scan.md). Findings in the base images are reported there, not hidden. Scanning is run by hand, not yet in the CI pipeline.
 - The Dockerfiles and compose files were checked with `docker compose config`, ShellCheck and a test build of the front-end sources outside Docker. The numbers in `containerization-metrics.md` come from running `scripts/measure-containers.sh` on the author's machine; the file is regenerated by that script.

@@ -30,6 +30,15 @@ LABEL org.opencontainers.image.title="mood-swing-frontend" \
       org.opencontainers.image.description="Mood Swing SPA served by nginx" \
       org.opencontainers.image.version="1.0.0"
 
+# Security: base images are rebuilt rarely, so install the OS package fixes published since then.
+USER root
+# The base image pins nginx and its modules to one exact version, which blocks `apk upgrade`.
+# The site needs none of the modules (static files + reverse proxy), so remove them and take the
+# current nginx from the Alpine repository.
+RUN apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+ && apk add --no-cache --upgrade nginx \
+ && apk upgrade --no-cache
+
 # Runtime settings: where /api/v1 is proxied (service name on the compose network) and which
 # path prefix the upstream expects ("/api/v1/" = real back-end, "/" = Prism mock).
 ENV API_UPSTREAM=http://backend:3000 \

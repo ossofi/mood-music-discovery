@@ -25,6 +25,11 @@ LABEL org.opencontainers.image.title="mood-swing-backend" \
       org.opencontainers.image.description="REST API of the Mood Swing music discovery app" \
       org.opencontainers.image.source="https://github.com/ossofi/mood-music-discovery" \
       org.opencontainers.image.version="1.0.0"
+
+# Security: install the OS package fixes published since the base image was built, and drop npm
+# (the runtime only needs `node`; npm and its dependencies are build tools with their own CVEs).
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production \
     PORT=3000 \
     MIGRATIONS_DIR=/app/migrations

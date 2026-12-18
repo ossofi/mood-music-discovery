@@ -86,7 +86,7 @@ services:
       API_UPSTREAM: ${API_UPSTREAM:-http://backend:3000}
       API_PATH_PREFIX: ${API_PATH_PREFIX:-/api/v1/}
     ports:
-      - "${FRONTEND_PORT:-8080}:8080"
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"   # localhost only unless FRONTEND_BIND says otherwise
     depends_on:
       backend:
         condition: service_healthy               # start the proxy target first

@@ -71,7 +71,7 @@ Adaptive behaviour in the code:
 ## Stage 4: Containerization
 
 ```bash
-cp .env.example .env            # set the passwords and JWT_SECRET in .env
+./scripts/init-env.sh              # creates .env with random passwords and JWT_SECRET (or: cp .env.example .env and fill the empty values)
 docker compose up --build       # app on http://localhost:8080, API on /api/v1
 ```
 
